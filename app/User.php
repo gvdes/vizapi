@@ -122,16 +122,18 @@ class User extends Model implements AuthenticatableContract, AuthorizableContrac
      *
      * @return array
      */
-    public function getJWTCustomClaims(){
-        $principal = $this->_wp_principal;
-        $workpoint = $this->workpoints->filter(function($workpoint) use($principal){
-            return $workpoint->id == $principal;
-        });
-        if(count($workpoint)>0){
-            return ["workpoint" => $workpoint[0]->pivot];
-        }
-        return ["workpoint" => null];
-    }
+public function getJWTCustomClaims()
+{
+    $principal = $this->_wp_principal;
+
+    $workpoint = $this->workpoints->first(function ($workpoint) use ($principal) {
+        return $workpoint->id == $principal;
+    });
+
+    return [
+        "workpoint" => $workpoint ? $workpoint->pivot : null
+    ];
+}
 
     public function order_log(){
         return $this->morphMany('App\OrderLog', 'responsable', '_type', '_responsable', 'id');
