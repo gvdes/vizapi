@@ -566,7 +566,7 @@ class LRestockController extends Controller{
             }else{ $stores = \App\WorkPoint::whereIn('id', $request->stores)->get(); }
 
             if($raw_data){
-                if($_cedis == 1){
+                if($_cedis == 2){
                     foreach($stores as $store){
                         $access_store = new AccessController($store->dominio);
                         $result = $access_store->syncProducts($raw_data["prices"], $raw_data["products"]);
