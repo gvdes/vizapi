@@ -1258,6 +1258,7 @@ class ProductController extends Controller{
                 $response = Http::timeout(120)->get($url);
                 $resultados[] = [
                     'tienda' => $workpoint->alias,
+                    'dominio' => $workpoint->dominio,
                     'success' => $response->successful(),
                     'data' => $response->successful()
                         ? $response->json()
