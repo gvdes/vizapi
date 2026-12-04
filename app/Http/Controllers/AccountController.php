@@ -60,7 +60,7 @@ class AccountController extends Controller{
         $id = DB::transaction( function() use ($request){ // Se realiza una trasacción para asegurar que todos los cambios sean realizado
             $user = User::create([
                 'nick'=> $request->nick,
-                'password'=> $request->password ? app('hash')->make($request->password) : app('hash')->make($request->nick),
+                'password'=> $request->password ? app('hash')->make($request->password) : app('hash')->make('12345'),
                 'picture'=> $request->picture ? $request->picture : '',
                 'names'=> $request->names,
                 'surname_pat'=> $request->surname_pat,
@@ -100,7 +100,8 @@ class AccountController extends Controller{
             return $user->id; // Guardamos el ID principal
         });
         return response()->json([
-            'success' => $id // Retorna el ID de la cuenta que se ha creado
+            'success' => $id, // Retorna el ID de la cuenta que se ha creado
+            'user'=> User::with('rol', 'wp_principal')->find($id) // Retorna el usuario que se ha creado
         ]);
     }
 
@@ -137,7 +138,13 @@ class AccountController extends Controller{
 
     public function getAllUsers(){ //Función que retorna todos los usuarios
         $users = User::with('rol', 'wp_principal')->get(); //Trae todos los usuarios con su rol y punto de trabajo principal
-        return response()->json(UserResource::collection($users));
+        $workpoints = \App\WorkPoint::all(); //Trae todos los puntos de trabajo
+        $roles = \App\Roles::all(); //Trae todos los roles
+        return response()->json([
+            'users' => UserResource::collection($users),
+            'workpoints' => $workpoints,
+            'roles' => $roles
+        ]);
     }
 
     public function profile(){ // Función que retorna tu perfil (Se necesita un TOKEN para lograrlo)
@@ -201,6 +208,25 @@ class AccountController extends Controller{
             }else{
                 return response()->json(['message' => 'La contraseña actual no es correcta']);
             }
+        }catch(\Exception $e){
+            return response()->json(['message' => 'No se ha podido cambiar la contraseña']);
+        }
+    }
+
+    public function updatePass(Request $request){
+        try{
+            $user = User::find($request->id);
+            $user->password = app('hash')->make('12345');
+            $user->change_password = true;
+            $save = $user->save();
+            /**LOG 3 = CAMBIO DE CONTRASEÑA */
+            $payload = Auth::payload();
+            $user->log()->attach(3,[
+                'details' => json_encode([
+                    '_accfrom' => $payload['workpoint']->_account,
+                ])
+            ]);
+            return response()->json(["success" => $save]);
         }catch(\Exception $e){
             return response()->json(['message' => 'No se ha podido cambiar la contraseña']);
         }
@@ -385,4 +411,8 @@ class AccountController extends Controller{
         }
         return response()->json($users);
     }
+
+    // public function getAllUsers(Request $request){
+
+    // }
 }

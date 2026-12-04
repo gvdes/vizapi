@@ -10,8 +10,10 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
 use App\ProductCategory;
 use App\ProductStatus;
+use App\ProductVA;
 use Maatwebsite\Excel\Facades\Excel;
 use App\Exports\ArrayExport;
+use Illuminate\Support\Facades\Http;
 
 use App\Http\Resources\Product as ProductResource;
 
@@ -1016,5 +1018,264 @@ class ProductController extends Controller{
                 DB::table('product_variants')->insert($insert); //Se guardan todos los códigos de barras
             });
         }
+    }
+
+    public function comparePrices(Request $request){
+        $mal = [];
+
+        $gvModel = new ProductVA();
+        $dionModel = new Product();
+
+        $leerPrecios = function ($modelo, $campo, $valores) {
+
+            if (empty($valores)) {
+                return collect();
+            }
+
+            return $modelo->getConnection()
+                ->table('product_prices as pp')
+                ->join($modelo->getTable() . ' as p', 'p.id', '=', 'pp._product')
+                ->where('p._status', '!=', 4)
+                ->where('pp._type', '!=', 7)
+                ->whereIn('p.' . $campo, $valores)
+                ->select(
+                    'p.id as product_id',
+                    'p.code',
+                    'pp._type',
+                    'pp.price'
+                )
+                ->get();
+        };
+
+        $dionIndex = [];
+        $gvModel->where('_status', '!=', 4)
+            ->select('id', 'code')
+            ->chunkById(300, function ($productos) use (
+                $leerPrecios,
+                $gvModel,
+                $dionModel,
+                &$mal,
+                &$dionIndex
+            ) {
+                $ids = $productos->pluck('id')->toArray();
+                $codes = $productos->pluck('code')->unique()->toArray();
+                $preciosGV = $leerPrecios($gvModel, 'id', $ids);
+                $preciosDion = $leerPrecios($dionModel, 'code', $codes);
+                $mapDion = [];
+                foreach ($preciosDion as $precio) {
+                    $key = $precio->code . '|' . $precio->_type;
+                    $mapDion[$key] = $precio;
+                }
+                foreach ($preciosGV as $precioGV) {
+                    $key = $precioGV->code . '|' . $precioGV->_type;
+                    $precioDion = isset($mapDion[$key])
+                        ? $mapDion[$key]
+                        : null;
+                    if (!$precioDion) {
+                        continue;
+                    }
+                    if ((float)$precioGV->price == (float)$precioDion->price) {
+                        continue;
+                    }
+                    $mal[$key] = [
+                        'code'       => $precioGV->code,
+                        '_type'      => $precioGV->_type,
+                        'priceGV'    => $precioGV->price,
+                        'priceDion'  => $precioDion->price,
+                        'dion_id'    => $precioDion->product_id,
+                        'error'      => 'Precio diferente'
+                    ];
+                }
+            });
+        $mal = array_values($mal);
+        $actualizados = 0;
+        $dionModel->getConnection()->transaction(function () use (
+            $mal,
+            $dionModel,
+            &$actualizados
+        ) {
+            foreach ($mal as $item) {
+
+                $afectados = $dionModel->getConnection()
+                    ->table('product_prices')
+                    ->where('_product', $item['dion_id'])
+                    ->where('_type', $item['_type'])
+                    ->update([
+                        'price' => $item['priceGV']
+                    ]);
+
+                $actualizados += $afectados;
+            }
+        });
+        $resultados = [];
+        // $workpoints = \App\WorkPoint::where('active',1)->get();
+        $workpoints = \App\WorkPoint::where('id',1)->get();
+
+
+
+        foreach($workpoints as $workpoint){
+            $ip = $workpoint->dominio;
+            // $ip = "192.168.16.145:1619";
+            $url = "http://".$ip."/access/public/product/pricesProducts";
+            try {
+                $response = Http::timeout(120)->get($url);
+
+                $resultados[] = [
+                    'tienda' => $workpoint->alias,
+                    'success' => $response->successful(),
+                    'data' => $response->successful()
+                        ? $response->json()
+                        : null
+                ];
+            } catch (\Exception $e) {
+                $resultados[] = [
+                    'tienda' => $workpoint->alias,
+                    'success' => false,
+                    'error' => $e->getMessage()
+                ];
+            }
+        }
+        return response()->json([
+            'total_diferencias' => count($mal),
+            'registros_actualizados' => $actualizados,
+            'diferencias' => $mal,
+            'sucursales' => $resultados
+        ]);
+    }
+
+
+    public function compareProducts(){
+        $conexionGV = DB::connection('gviz');
+        $conexionDion = DB::connection();
+        $faltantes = [];
+        $insertados = 0;
+        $campos = [
+            'code',
+            'name',
+            'description',
+            'stock',
+            '_category',
+            '_status',
+            '_unit',
+            '_provider',
+            '_maker',
+            'pieces',
+            'dimensions',
+            'weight',
+            'cost',
+            'large',
+            'label'
+        ];
+
+        $providers = $conexionDion->table('providers')
+            ->pluck('id')
+            ->flip()
+            ->toArray();
+
+        $makers = $conexionDion->table('makers')
+            ->pluck('id')
+            ->flip()
+            ->toArray();
+
+        $categories = $conexionDion->table('product_categories')
+            ->pluck('id')
+            ->flip()
+            ->toArray();
+
+        $conexionGV->table('products')
+            ->select(array_merge(['id'], $campos))
+            ->orderBy('id')
+            ->chunkById(300, function ($productos) use (
+                $conexionDion,
+                $campos,
+                $providers,
+                $makers,
+                $categories,
+                &$faltantes,
+                &$insertados
+            ) {
+
+                $codes = $productos->pluck('code')
+                    ->unique()
+                    ->values()
+                    ->toArray();
+
+                $existentes = $conexionDion->table('products')
+                    ->whereIn('code', $codes)
+                    ->pluck('code')
+                    ->map(function ($code) {
+                        return trim($code);
+                    })
+                    ->toArray();
+
+                $existentes = array_flip($existentes);
+
+                $nuevos = [];
+
+                foreach ($productos as $producto) {
+
+                    $code = trim($producto->code);
+
+                    if ($code === '' || isset($existentes[$code])) {
+                        continue;
+                    }
+
+                    $nuevo = [];
+
+                    foreach ($campos as $campo) {
+                        $nuevo[$campo] = $producto->$campo;
+                    }
+
+                    $nuevo['_provider'] = isset($providers[$producto->_provider])
+                        ? $producto->_provider : 1;
+
+                    $nuevo['_maker'] = isset($makers[$producto->_maker])
+                        ? $producto->_maker : 1;
+
+                    $nuevo['_category'] = isset($categories[$producto->_category])
+                        ? $producto->_category : 404;
+
+                    $nuevos[] = $nuevo;
+
+                    $existentes[$code] = true;
+                }
+
+
+                foreach (array_chunk($nuevos, 100) as $bloque) {
+                    $insertados += $conexionDion->table('products')
+                        ->insertOrIgnore($bloque);
+                }
+            }, 'id');
+
+        // $workpoints = \App\WorkPoint::where('active',1)->get();
+        $workpoints = \App\WorkPoint::where('id',1)->get();
+        $resultados = [];
+        foreach($workpoints as $workpoint){
+            $ip = $workpoint->dominio;
+            // $ip = "192.168.16.145:1619";
+            $url = "http://".$ip."/access/public/product/compareProducts";
+            try {
+                $response = Http::timeout(120)->get($url);
+                $resultados[] = [
+                    'tienda' => $workpoint->alias,
+                    'success' => $response->successful(),
+                    'data' => $response->successful()
+                        ? $response->json()
+                        : null
+                ];
+            } catch (\Exception $e) {
+                $resultados[] = [
+                    'tienda' => $workpoint->alias,
+                    'success' => false,
+                    'error' => $e->getMessage()
+                ];
+            }
+        }
+
+        return response()->json([
+            'success' => true,
+            'registros_insertados' => $insertados,
+            'sucursales' => $resultados
+        ]);
     }
 }

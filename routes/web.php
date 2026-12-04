@@ -40,12 +40,16 @@ $router->group(['prefix' => 'account'], function () use ($router){ // Modulo de 
         $router->get('/all', 'AccountController@getAccounts'); // Función que retorna todas las cuentas de usuario que comparten el punto de trabajo del token
         $router->post('/users', 'AccountController@getUsers'); // Función que retorna todos los usuarios que comparte el punto de trabajo del TOKEN y ademas se puede realizar un filtro por rol
         $router->get('/general', 'AccountController@getAllUsers'); // Función que retorna todos los usuarios
+        $router->get('/getAllUsers', 'AccountController@getAllUsers'); // Función que retorna todos los usuarios
+
         $router->get('/profile', 'AccountController@profile'); // Función que retorna tu perfil (Se necesita un TOKEN para lograrlo)
         $router->post('/', 'AccountController@create'); // Función para crear una cuenta (usuario)
         $router->post('/addPermissions', 'AccountController@addPermissions'); //Añade permisos a los usuarios de un punto de trabajo en especifico y/o rol tambien mediente los IDs
         $router->post('/updateRol', 'AccountController@changeRol'); // Se actualiza el rol en conjunto de los permisos de la cuenta
         $router->post('/addAcceso', 'AccountController@addAcceso'); // Función para darle acceso a un usuario (por ID)
         $router->post('/deletePermissions', 'AccountController@deletePermissions'); // Función para eliminar permisos con base a rol y workpoint
+        $router->post('/updatePass', 'AccountController@updatePass'); // Función para eliminar permisos con base a rol y workpoint
+
         $router->put('/status', 'AccountController@updateStatus'); // Función para cambiar de status una cuenta
         $router->put('/password', 'AccountController@updatePassword'); // Actualización de la contraseña
         $router->put('/profile/{id}', 'AccountController@updateProfile'); //Actualización de datos de un usuario (PUEDE SER CUALQUIER USUARIO)
@@ -120,6 +124,11 @@ $router->group(['middleware' => 'auth'], function() use($router){ // Modulo de a
         $router->get('/lessStock', 'ProductController@getProductsByCategory'); // No recuerdo que realiza, no la eliminare por si acaso
         $router->get('/ABC', 'ProductController@getABC'); // Función para obtener reporte de ABC por Valor de inventario, Venta ($$$), Unidades vendidas
         $router->get('/ABCStock', 'ProductController@getABCStock'); // Función para obtener reporte de ABC por valor de inventario por sucursal
+
+        $router->post('/comparePrices', 'ProductController@comparePrices'); // Función para obtener reporte de ABC por valor de inventario por sucursal
+        $router->post('/compareProducts', 'ProductController@compareProducts'); // Función para obtener reporte de ABC por valor de inventario por sucursal
+        $router->post('/getInvoice', 'ProductController@getInvoice'); // Función para obtener reporte de ABC por valor de inventario por sucursal
+
     });
 
     $router->group(['prefix' => 'relatedCodes'], function () use ($router){ // Modulo de códigos relacionados
