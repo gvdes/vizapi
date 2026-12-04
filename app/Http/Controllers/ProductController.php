@@ -1108,8 +1108,8 @@ class ProductController extends Controller{
             }
         });
         $resultados = [];
-        // $workpoints = \App\WorkPoint::where('active',1)->get();
-        $workpoints = \App\WorkPoint::where('id',1)->get();
+        $workpoints = \App\WorkPoint::where('active',1)->get();
+        // $workpoints = \App\WorkPoint::where('id',1)->get();
 
 
 
@@ -1247,8 +1247,8 @@ class ProductController extends Controller{
                 }
             }, 'id');
 
-        // $workpoints = \App\WorkPoint::where('active',1)->get();
-        $workpoints = \App\WorkPoint::where('id',1)->get();
+        $workpoints = \App\WorkPoint::where('active',1)->get();
+        // $workpoints = \App\WorkPoint::where('id',1)->get();
         $resultados = [];
         foreach($workpoints as $workpoint){
             $ip = $workpoint->dominio;
